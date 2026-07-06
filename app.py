@@ -10,6 +10,7 @@
 import sqlite3
 import os
 from flask import Flask, request, jsonify
+import ast
 
 app = Flask(__name__)
 
@@ -18,17 +19,17 @@ app = Flask(__name__)
 # Secrets should never be hardcoded in source code.
 # Use environment variables or a secrets manager instead.
 # ----------------------------------------------------------
-app.secret_key = "supersecretkey123"
-API_TOKEN = "hardcoded-api-token-abc123xyz"
-AWS_ACCESS_KEY_ID = "AKIAQRNHZR2SXHZQWERT"
-AWS_SECRET_ACCESS_KEY = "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"
-SECRET_KEY = "AKIAI44QH8DHBEXAMPLE"
+app.secret_key = os.environ.get("SECRET_KEY")
+API_TOKEN = os.environ.get("API_TOKEN")
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
+AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
+SECRET_KEY = os.environ.get("SECRET_KEY")
 
 # ----------------------------------------------------------
 # VULNERABILITY 2: Debug mode hardcoded to True
 # Exposes stack traces and the Werkzeug debugger in production.
 # ----------------------------------------------------------
-app.config["DEBUG"] = True
+app.config["DEBUG"] = False
 
 DB_PATH = "tasks.db"
 
@@ -66,8 +67,8 @@ def get_tasks():
     # User input is directly embedded into the SQL query.
     # The fix is to use parameterised queries with ? placeholders.
     # ----------------------------------------------------------
-    query = f"SELECT * FROM tasks WHERE title LIKE '%{search}%'"
-    cursor.execute(query)
+    query = "SELECT * FROM tasks WHERE title LIKE ?"
+    cursor.execute(query, (f"%{search}%",))
 
     tasks = cursor.fetchall()
     conn.close()
@@ -124,8 +125,11 @@ def delete_task(task_id):
 def calculate():
     data = request.get_json()
     expression = data.get("expression", "")
-    result = eval(expression)
-    return jsonify({"result": result}), 200
+    try:
+        result = ast.literal_eval(expression)
+        return jsonify({"result": result}), 200
+    except (ValueError, SyntaxError):
+        return jsonify({"error": "Invalid expression"}), 400
 
 
 if __name__ == "__main__":
@@ -134,4 +138,4 @@ if __name__ == "__main__":
     # VULNERABILITY 5: Listening on all interfaces with debug on
     # 0.0.0.0 exposes the app on every network interface.
     # ----------------------------------------------------------
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=5000, debug=False)
